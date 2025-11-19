@@ -1,0 +1,895 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tabel Periodik Interaktif 3D (Three.js)</title>
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  
+  <style>
+    /* ---------------------------------- */
+    /* 1. ROOT VARS & GLOBAL STYLES */
+    /* ---------------------------------- */
+    :root{
+        --bg:#020617;
+        --card-bg:#0f172a;
+        --glass:rgba(255,255,255,0.06);
+        --border:rgba(255,255,255,0.1);
+        --text-light: #e6eef8;
+        --text-dim: #94a3b8;
+        --accent: #a7f3d0;
+    }
+    *{box-sizing:border-box}
+    body{
+        margin:0;
+        font-family:Inter,system-ui,Segoe UI,Roboto,Arial;
+        background:linear-gradient(180deg,var(--bg) 0%,#0b1220 100%);
+        color:var(--text-light);
+        overflow-x: hidden;
+    }
+    header{
+        padding:18px;
+        text-align:center;
+        background: rgba(0,0,0,0.1);
+    }
+    header h1{
+        margin:0;
+        font-size:1.6rem;
+        color:var(--accent);
+    }
+    .controls{
+        display:flex;
+        flex-wrap: wrap;
+        gap:10px;
+        justify-content:center;
+        align-items:center;
+        padding:15px 12px;
+        background: black;
+        border-bottom: 1px solid var(--border);
+    }
+    input,select,button{
+        padding:10px 12px;
+        border-radius:8px;
+        border:1px solid var(--border);
+        background:var(--glass);
+        color:inherit;
+        font-size: 1rem;
+        transition: border-color 0.3s;
+    }
+    input:focus, select:focus, button:focus{
+        border-color: var(--accent);
+        outline: none;
+    }
+    button#reset {
+        background: #dc2626;
+        border-color: #991b1b;
+        font-weight: 600;
+    }
+
+    /* ---------------------------------- */
+    /* 2. LAYOUT & GRID */
+    /* ---------------------------------- */
+    .wrap{
+        max-width:1400px;
+        margin:16px auto;
+        padding:14px;
+    }
+    .legend{
+        display:flex;
+        flex-wrap:wrap;
+        gap:10px;
+        margin-bottom:20px;
+        justify-content: center;
+    }
+    .legend .it{
+        display:flex;
+        gap:8px;
+        align-items:center;
+        padding:8px 12px;
+        border-radius:8px;
+        background:var(--glass);
+        cursor: pointer;
+        transition: background 0.3s;
+        border: 1px solid transparent;
+    }
+    .legend .it:hover, .legend .it:focus{
+        background: rgba(255,255,255,0.1);
+        border: 1px solid var(--accent);
+    }
+    .sw{width:18px;height:18px;border-radius:4px}
+
+    .grid{
+        display:grid;
+        grid-template-columns:repeat(18,1fr);
+        gap:4px;
+        padding: 0 4px;
+    }
+
+    /* ---------------------------------- */
+    /* 3. CELL STYLES */
+    /* ---------------------------------- */
+    .cell{
+        min-height:86px;
+        border-radius:8px;
+        background:var(--card-bg);
+        border:1px solid var(--border);
+        position:relative;
+        overflow:hidden;
+        cursor: pointer;
+        transition: opacity 0.3s ease-in-out, transform 0.3s ease-in-out;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 10px;
+    }
+    
+    .cell:hover:not(.empty-cell):not(.placeholder-cell){
+        transform: scale(1.05);
+        box-shadow: 0 0 10px rgba(18, 19, 18, 0.4);
+        z-index: 10;
+    }
+    
+    .cell.empty-cell, .cell.placeholder-cell {
+        background: transparent;
+        border: none;
+        pointer-events: none;
+        box-shadow: none;
+    }
+    .cell.placeholder-cell {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.8rem;
+        text-align: center;
+        color: var(--text-dim);
+        border: 1px dashed var(--border);
+        background: rgba(255,255,255,0.01);
+    }
+    
+    /* Front Content */
+    .num{font-size:12px;opacity:.8; align-self: flex-start;}
+    .sym{font-weight:800;font-size:24px;margin-top:2px; text-align: center;}
+    .name{font-size:12px;margin-top:auto;opacity:.9; text-align: center;}
+    .mass{font-size:12px;opacity:.8; align-self: flex-end;}
+    .cell > div { line-height: 1.1; }
+
+    /* ---------------------------------- */
+    /* 4. DETAIL OVERLAY */
+    /* ---------------------------------- */
+    .detail-pane {
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: 0; 
+        height: 100%;
+        background: #0f172a;
+        border-left: 1px solid var(--accent);
+        box-shadow: -10px 0 30px rgba(0, 0, 0, 0.6);
+        z-index: 1000;
+        overflow: hidden;
+        transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .detail-pane.open {
+        width: 600px; 
+    }
+
+    .close-btn {
+        position: absolute;
+        top: 15px;
+        right: 20px;
+        background: none;
+        border: none;
+        color: var(--text-light);
+        font-size: 1.5rem;
+        cursor: pointer;
+        z-index: 1010;
+        transition: color 0.2s;
+        font-weight: 700;
+    }
+    .close-btn:hover {
+        color: #f87171; 
+    }
+
+    .detail-content {
+        display: flex;
+        height: 100%;
+        padding-top: 55px; 
+    }
+
+    .detail-left {
+        flex: 1; 
+        padding: 20px;
+        background: #020617;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        border-right: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .detail-left h3 { color: var(--accent); margin-top: 0; }
+    
+    #element-viewer { 
+        width: 100%; 
+        height: 350px; 
+        border: 1px solid var(--border);
+        margin-top: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-direction: column;
+        background: #000; 
+        position: relative;
+    }
+    #element-viewer canvas {
+        width: 100% !important;
+        height: 100% !important;
+        outline: none;
+    }
+
+    .viewer-note { font-size: 0.8rem; color: var(--text-dim); margin-top: 10px;}
+
+
+    .detail-right {
+        flex: 1;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+    }
+    .explanation-scroll {
+        overflow-y: auto; 
+        max-height: 80vh; 
+        padding-right: 15px; 
+        margin-top: 15px;
+    }
+    .explanation-scroll h4 {
+        color: var(--accent);
+        border-bottom: 1px dashed var(--border);
+        padding-bottom: 5px;
+        margin-top: 20px;
+    }
+    .meta-info { color: var(--text-dim); }
+    .meta-info span { color: var(--text-light); font-weight: 600; }
+    
+    /* ---------------------------------- */
+    /* 5. COLOR CATEGORIES */
+    /* ---------------------------------- */
+    .cat-alkali{background:linear-gradient(180deg,#b91c1c,#991b1b)}
+    .cat-alkaline{background:linear-gradient(180deg,#f59e0b,#d97706)}
+    .cat-transition{background:linear-gradient(180deg,#84cc16,#65a30d)}
+    .cat-post{background:linear-gradient(180deg,#fbbf24,#f59e0b)}
+    .cat-metalloid{background:linear-gradient(180deg,#10b981,#059669)}
+    .cat-nonmetal{background:linear-gradient(180deg,#0ea5e9,#0284c7)}
+    .cat-halogen{background:linear-gradient(180deg,#3b82f6,#2563eb)}
+    .cat-noble{background:linear-gradient(180deg,#a855f7,#7c3aed)}
+    .cat-lanth{background:linear-gradient(180deg,#ec4899,#db2777)}
+    .cat-actin{background:linear-gradient(180deg,#f472b6,#e879f9)}
+
+    .sw.cat-alkali{background:#b91c1c}
+    .sw.cat-alkaline{background:#f59e0b}
+    .sw.cat-transition{background:#84cc16}
+    .sw.cat-post{background:#fbbf24}
+    .sw.cat-metalloid{background:#10b981}
+    .sw.cat-nonmetal{background:#0ea5e9}
+    .sw.cat-halogen{background:#3b82f6}
+    .sw.cat-noble{background:#a855f7}
+    .sw.cat-lanth{background:#ec4899}
+    .sw.cat-actin{background:#f472b6}
+
+    @media(max-width:1100px){.grid{grid-template-columns:repeat(12,1fr); gap: 3px;} }
+    @media(max-width:900px) {
+        .detail-pane.open {
+            width: 100%; 
+            z-index: 1000;
+        }
+        .detail-content {
+            flex-direction: column;
+        }
+        .detail-left, .detail-right {
+            flex: none;
+            width: 100%;
+        }
+        .detail-left { border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.05); height: auto; min-height: 350px; }
+        #element-viewer { height: 300px; }
+        .explanation-scroll { max-height: 40vh; }
+    }
+    @media(max-width:640px){.grid{grid-template-columns:repeat(6,1fr); gap: 2px;} 
+        .cell{ min-height: 60px; }
+        .num, .name, .mass{ font-size: 10px; }
+        .sym{ font-size: 18px; }
+        .detail-pane.open { width: 100%; }
+        .detail-content { padding-top: 40px; }
+        .close-btn { font-size: 1.2rem; top: 10px; right: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Periodic Table of the Elements</h1>
+  </header>
+
+  <div class="controls">
+    <input id="search" placeholder="Cari nama / simbol / nomor..." />
+    <select id="filter" style="background-color: #020617;">
+      <option value="all">Semua Kategori</option>
+      <option value="cat-alkali">Alkali Metal</option>
+      <option value="cat-alkaline">Alkaline Earth</option>
+      <option value="cat-transition">Transition Metal</option>
+      <option value="cat-post">Post-transition Metal</option>
+      <option value="cat-metalloid">Metalloid</option>
+      <option value="cat-nonmetal">Nonmetal</option>
+      <option value="cat-halogen">Halogen</option>
+      <option value="cat-noble">Noble Gas</option>
+      <option value="cat-lanth">Lanthanide</option>
+      <option value="cat-actin">Actinide</option>
+    </select>
+    <button id="reset">Reset</button>
+  </div>
+
+  <div class="wrap">
+    <h3>Keterangan Kategori:</h3>
+    <div class="legend" id="legend"></div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="detail-pane" id="detail-pane">
+    <button class="close-btn" onclick="closeDetailPane()">✕</button>
+    <div class="detail-content">
+        <div class="detail-left">
+            <h3>Model Atom (<span id="detail-sym"></span>)</h3>
+            <div id="element-viewer"></div>
+            <p class="viewer-note">Model 3D Interaktif (Bohr Model). <br>Klik & Drag untuk putar. Scroll untuk zoom.</p>
+        </div>
+        
+        <div class="detail-right">
+            <h2 id="detail-name"></h2>
+            <p class="meta-info">No. Atom: <span id="detail-n"></span> | Massa: <span id="detail-m"></span></p>
+            <div class="explanation-scroll" id="detail-explanation"></div>
+        </div>
+    </div>
+  </div>
+
+  <script>
+    const categories = {
+      'cat-alkali':'Alkali Metal','cat-alkaline':'Alkaline Earth','cat-transition':'Transition Metal','cat-post':'Post-transition Metal',
+      'cat-metalloid':'Metalloid','cat-nonmetal':'Nonmetal','cat-halogen':'Halogen','cat-noble':'Noble Gas','cat-lanth':'Lanthanide','cat-actin':'Actinide'
+    };
+
+    const categoryColors = {
+        'cat-alkali': 0xb91c1c, 'cat-alkaline': 0xf59e0b, 'cat-transition': 0x83c300, 'cat-post': 0xffb347,
+        'cat-metalloid': 0x36b6a6, 'cat-nonmetal': 0x2fa4d8, 'cat-halogen': 0x1d4ed8, 'cat-noble': 0x8b5cf6,
+        'cat-lanth': 0xff5fa3, 'cat-actin': 0xef4b9b
+    };
+
+    // DATA ELEMEN (LENGKAP)
+    const elements = [
+        {n:1,s:'H',name:'Hydrogen',m:'1.008',cat:'cat-nonmetal',x:1,y:1, desc:'Unsur paling ringan & melimpah. Sangat mudah terbakar.', shells:[1]},
+        {n:2,s:'He',name:'Helium',m:'4.0026',cat:'cat-noble',x:18,y:1, desc:'Gas mulia, tidak reaktif. Digunakan untuk mengisi balon.', shells:[2]},
+        {n:3,s:'Li',name:'Lithium',m:'6.94',cat:'cat-alkali',x:1,y:2, desc:'Logam alkali paling ringan. Digunakan dalam baterai.', shells:[2,1]},
+        {n:4,s:'Be',name:'Beryllium',m:'9.0122',cat:'cat-alkaline',x:2,y:2, desc:'Logam ringan & kuat. Digunakan dalam paduan kedirgantaraan.', shells:[2,2]},
+        {n:5,s:'B',name:'Boron',m:'10.81',cat:'cat-metalloid',x:13,y:2, desc:'Metaloid. Digunakan dalam produksi kaca borosilikat.', shells:[2,3]},
+        {n:6,s:'C',name:'Carbon',m:'12.011',cat:'cat-nonmetal',x:14,y:2, desc:'Dasar dari semua kehidupan organik. Hadir sebagai berlian dan grafit.', shells:[2,4]},
+        {n:7,s:'N',name:'Nitrogen',m:'14.007',cat:'cat-nonmetal',x:15,y:2, desc:'Gas utama di atmosfer. Penting untuk pupuk (amonia).', shells:[2,5]},
+        {n:8,s:'O',name:'Oxygen',m:'15.999',cat:'cat-nonmetal',x:16,y:2, desc:'Sangat reaktif. Penting untuk respirasi dan pembakaran.', shells:[2,6]},
+        {n:9,s:'F',name:'Fluorine',m:'18.998',cat:'cat-halogen',x:17,y:2, desc:'Halogen paling reaktif. Digunakan dalam pasta gigi (fluoride).', shells:[2,7]},
+        {n:10,s:'Ne',name:'Neon',m:'20.180',cat:'cat-noble',x:18,y:2, desc:'Gas mulia. Menghasilkan cahaya oranye-merah dalam lampu neon.', shells:[2,8]},
+        {n:11,s:'Na',name:'Sodium',m:'22.990',cat:'cat-alkali',x:1,y:3, desc:'Logam alkali reaktif. Ditemukan dalam garam dapur (NaCl).', shells:[2,8,1]},
+        {n:12,s:'Mg',name:'Magnesium',m:'24.305',cat:'cat-alkaline',x:2,y:3, desc:'Logam ringan. Digunakan dalam paduan pesawat terbang dan kembang api.', shells:[2,8,2]},
+        {n:13,s:'Al',name:'Aluminium',m:'26.982',cat:'cat-post',x:13,y:3, desc:'Logam ringan, tahan korosi. Digunakan dalam kaleng minuman.', shells:[2,8,3]},
+        {n:14,s:'Si',name:'Silicon',m:'28.085',cat:'cat-metalloid',x:14,y:3, desc:'Metaloid. Dasar dari industri semikonduktor (chip komputer).', shells:[2,8,4]},
+        {n:15,s:'P',name:'Phosphorus',m:'30.974',cat:'cat-nonmetal',x:15,y:3, desc:'Penting untuk DNA dan ATP. Digunakan dalam pupuk dan korek api.', shells:[2,8,5]},
+        {n:16,s:'S',name:'Sulfur',m:'32.06',cat:'cat-nonmetal',x:16,y:3, desc:'Nonmetal. Digunakan dalam produksi asam sulfat dan vulkanisasi karet.', shells:[2,8,6]},
+        {n:17,s:'Cl',name:'Chlorine',m:'35.45',cat:'cat-halogen',x:17,y:3, desc:'Halogen. Digunakan sebagai disinfektan (pemutih) dan pemurnian air.', shells:[2,8,7]},
+        {n:18,s:'Ar',name:'Argon',m:'39.948',cat:'cat-noble',x:18,y:3, desc:'Gas mulia. Inert, digunakan sebagai gas pelindung dalam pengelasan.', shells:[2,8,8]},
+        {n:19,s:'K',name:'Potassium',m:'39.098',cat:'cat-alkali',x:1,y:4, desc:'Logam alkali reaktif. Penting sebagai elektrolit dan pupuk.', shells:[2,8,8,1]},
+        {n:20,s:'Ca',name:'Calcium',m:'40.078',cat:'cat-alkaline',x:2,y:4, desc:'Logam alkali tanah. Penting untuk tulang dan gigi. Digunakan dalam semen.', shells:[2,8,8,2]},
+        {n:21,s:'Sc',name:'Scandium',m:'44.956',cat:'cat-transition',x:3,y:4, desc:'Logam transisi. Digunakan dalam paduan ringan berkinerja tinggi.', shells:[2,8,9,2]},
+        {n:22,s:'Ti',name:'Titanium',m:'47.867',cat:'cat-transition',x:4,y:4, desc:'Logam kuat, ringan, tahan korosi. Digunakan dalam implan medis.', shells:[2,8,10,2]},
+        {n:23,s:'V',name:'Vanadium',m:'50.942',cat:'cat-transition',x:5,y:4, desc:'Meningkatkan kekuatan baja. Digunakan dalam perkakas.', shells:[2,8,11,2]},
+        {n:24,s:'Cr',name:'Chromium',m:'51.996',cat:'cat-transition',x:6,y:4, desc:'Logam keras mengkilap. Digunakan untuk pelapisan krom dan baja tahan karat.', shells:[2,8,13,1]},
+        {n:25,s:'Mn',name:'Manganese',m:'54.938',cat:'cat-transition',x:7,y:4, desc:'Penting dalam produksi baja untuk meningkatkan kualitas.', shells:[2,8,13,2]},
+        {n:26,s:'Fe',name:'Iron',m:'55.845',cat:'cat-transition',x:8,y:4, desc:'Logam paling umum. Dasar dari baja. Penting untuk hemoglobin.', shells:[2,8,14,2]},
+        {n:27,s:'Co',name:'Cobalt',m:'58.933',cat:'cat-transition',x:9,y:4, desc:'Logam magnetik. Digunakan dalam baterai isi ulang dan pigmen biru.', shells:[2,8,15,2]},
+        {n:28,s:'Ni',name:'Nickel',m:'58.693',cat:'cat-transition',x:10,y:4, desc:'Tahan korosi. Digunakan dalam baja tahan karat dan baterai.', shells:[2,8,16,2]},
+        {n:29,s:'Cu',name:'Copper',m:'63.546',cat:'cat-transition',x:11,y:4, desc:'Konduktivitas listrik tinggi. Digunakan dalam kabel listrik dan pipa.', shells:[2,8,18,1]},
+        {n:30,s:'Zn',name:'Zinc',m:'65.38',cat:'cat-transition',x:12,y:4, desc:'Digunakan untuk galvanisasi (melapisi baja) untuk mencegah karat.', shells:[2,8,18,2]},
+        {n:31,s:'Ga',name:'Gallium',m:'69.723',cat:'cat-post',x:13,y:4, desc:'Meleleh di suhu kamar. Digunakan dalam semikonduktor (LED).', shells:[2,8,18,3]},
+        {n:32,s:'Ge',name:'Germanium',m:'72.630',cat:'cat-metalloid',x:14,y:4, desc:'Metaloid semikonduktor. Digunakan dalam serat optik.', shells:[2,8,18,4]},
+        {n:33,s:'As',name:'Arsenic',m:'74.922',cat:'cat-metalloid',x:15,y:4, desc:'Metaloid beracun. Digunakan dalam pestisida dan semikonduktor.', shells:[2,8,18,5]},
+        {n:34,s:'Se',name:'Selenium',m:'78.971',cat:'cat-nonmetal',x:16,y:4, desc:'Fotokonduktif (bereaksi terhadap cahaya). Digunakan dalam fotokopi.', shells:[2,8,18,6]},
+        {n:35,s:'Br',name:'Bromine',m:'79.904',cat:'cat-halogen',x:17,y:4, desc:'Satu-satunya non-logam cair pada suhu kamar. Zat penghambat api.', shells:[2,8,18,7]},
+        {n:36,s:'Kr',name:'Krypton',m:'83.798',cat:'cat-noble',x:18,y:4, desc:'Gas mulia. Digunakan dalam lampu kilat fotografi berkecepatan tinggi.', shells:[2,8,18,8]},
+        {n:37,s:'Rb',name:'Rubidium',m:'85.468',cat:'cat-alkali',x:1,y:5, desc:'Sangat reaktif. Digunakan dalam jam atom presisi tinggi.', shells:[2,8,18,8,1]},
+        {n:38,s:'Sr',name:'Strontium',m:'87.62',cat:'cat-alkaline',x:2,y:5, desc:'Menghasilkan warna merah cerah pada kembang api.', shells:[2,8,18,8,2]},
+        {n:39,s:'Y',name:'Yttrium',m:'88.906',cat:'cat-transition',x:3,y:5, desc:'Digunakan dalam superkonduktor suhu tinggi (YBCO).', shells:[2,8,18,9,2]},
+        {n:40,s:'Zr',name:'Zirconium',m:'91.224',cat:'cat-transition',x:4,y:5, desc:'Tahan korosi. Zirkonia digunakan sebagai imitasi berlian.', shells:[2,8,18,10,2]},
+        {n:41,s:'Nb',name:'Niobium',m:'92.906',cat:'cat-transition',x:5,y:5, desc:'Logam superkonduktor. Digunakan dalam magnet MRI.', shells:[2,8,18,12,1]},
+        {n:42,s:'Mo',name:'Molybdenum',m:'95.95',cat:'cat-transition',x:6,y:5, desc:'Digunakan untuk memperkuat baja dan menahan korosi.', shells:[2,8,18,13,1]},
+        {n:43,s:'Tc',name:'Technetium',m:'98',cat:'cat-transition',x:7,y:5, desc:'Sintetis. Isotopnya (Tc-99m) digunakan dalam pencitraan medis.', shells:[2,8,18,13,2]},
+        {n:44,s:'Ru',name:'Ruthenium',m:'101.07',cat:'cat-transition',x:8,y:5, desc:'Logam langka. Digunakan dalam kontak listrik dan resistor chip.', shells:[2,8,18,15,1]},
+        {n:45,s:'Rh',name:'Rhodium',m:'102.91',cat:'cat-transition',x:9,y:5, desc:'Sangat reflektif. Digunakan dalam katalis konverter dan pelapisan perhiasan.', shells:[2,8,18,16,1]},
+        {n:46,s:'Pd',name:'Palladium',m:'106.42',cat:'cat-transition',x:10,y:5, desc:'Menyerap hidrogen. Digunakan dalam katalis konverter.', shells:[2,8,18,18,0]},
+        {n:47,s:'Ag',name:'Silver',m:'107.87',cat:'cat-transition',x:11,y:5, desc:'Konduktor listrik terbaik. Digunakan dalam perhiasan dan elektronik.', shells:[2,8,18,18,1]},
+        {n:48,s:'Cd',name:'Cadmium',m:'112.41',cat:'cat-transition',x:12,y:5, desc:'Beracun. Digunakan dalam baterai NiCd dan batang kontrol reaktor nuklir.', shells:[2,8,18,18,2]},
+        {n:49,s:'In',name:'Indium',m:'114.82',cat:'cat-post',x:13,y:5, desc:'Logam lunak. Digunakan dalam lapisan tipis untuk layar datar (ITO).', shells:[2,8,18,18,3]},
+        {n:50,s:'Sn',name:'Tin',m:'118.71',cat:'cat-post',x:14,y:5, desc:'Digunakan untuk melapisi baja (kaleng timah) dan dalam solder.', shells:[2,8,18,18,4]},
+        {n:51,s:'Sb',name:'Antimony',m:'121.76',cat:'cat-metalloid',x:15,y:5, desc:'Metaloid. Digunakan dalam paduan timbal (baterai) dan penghambat api.', shells:[2,8,18,18,5]},
+        {n:52,s:'Te',name:'Tellurium',m:'127.60',cat:'cat-metalloid',x:16,y:5, desc:'Metaloid. Digunakan dalam paduan dan lapisan CD-RW/DVD-RW.', shells:[2,8,18,18,6]},
+        {n:53,s:'I',name:'Iodine',m:'126.90',cat:'cat-halogen',x:17,y:5, desc:'Halogen. Digunakan sebagai antiseptik dan penting untuk fungsi tiroid.', shells:[2,8,18,18,7]},
+        {n:54,s:'Xe',name:'Xenon',m:'131.29',cat:'cat-noble',x:18,y:5, desc:'Gas mulia berat. Digunakan dalam lampu busur xenon (lampu mobil/proyektor).', shells:[2,8,18,18,8]},
+        {n:55,s:'Cs',name:'Caesium',m:'132.91',cat:'cat-alkali',x:1,y:6, desc:'Logam alkali paling reaktif. Digunakan dalam jam atom paling akurat.', shells:[2,8,18,18,8,1]},
+        {n:56,s:'Ba',name:'Barium',m:'137.33',cat:'cat-alkaline',x:2,y:6, desc:'Barium sulfat digunakan sebagai agen kontras dalam pencitraan Sinar-X.', shells:[2,8,18,18,8,2]},
+        {n:57,s:'La',name:'Lanthanum',m:'138.91',cat:'cat-lanth',x:3,y:8, desc:'Lanthanide. Digunakan dalam kaca optik presisi dan baterai NiMH.', shells:[2,8,18,18,9,2]},
+        {n:58,s:'Ce',name:'Cerium',m:'140.12',cat:'cat-lanth',x:4,y:8, desc:'Lanthanide. Digunakan dalam batu api (flint) lighter dan pemoles kaca.', shells:[2,8,18,19,9,2]},
+        {n:59,s:'Pr',name:'Praseodymium',m:'140.91',cat:'cat-lanth',x:5,y:8, desc:'Digunakan dalam magnet kuat dan kacamata las (didymium glass).', shells:[2,8,18,21,8,2]},
+        {n:60,s:'Nd',name:'Neodymium',m:'144.24',cat:'cat-lanth',x:6,y:8, desc:'Komponen dalam magnet permanen terkuat (NdFeB).', shells:[2,8,18,22,8,2]},
+        {n:61,s:'Pm',name:'Promethium',m:'145',cat:'cat-lanth',x:7,y:8, desc:'Sangat radioaktif. Digunakan dalam baterai nuklir kecil.', shells:[2,8,18,23,8,2]},
+        {n:62,s:'Sm',name:'Samarium',m:'150.36',cat:'cat-lanth',x:8,y:8, desc:'Digunakan dalam magnet permanen (SmCo) yang tahan panas.', shells:[2,8,18,24,8,2]},
+        {n:63,s:'Eu',name:'Europium',m:'151.96',cat:'cat-lanth',x:9,y:8, desc:'Digunakan sebagai fosfor merah dalam TV/monitor dan lampu hemat energi.', shells:[2,8,18,25,8,2]},
+        {n:64,s:'Gd',name:'Gadolinium',m:'157.25',cat:'cat-lanth',x:10,y:8, desc:'Digunakan sebagai agen kontras dalam pencitraan MRI.', shells:[2,8,18,25,9,2]},
+        {n:65,s:'Tb',name:'Terbium',m:'158.93',cat:'cat-lanth',x:11,y:8, desc:'Digunakan sebagai fosfor hijau dalam TV/lampu.', shells:[2,8,18,27,8,2]},
+        {n:66,s:'Dy',name:'Dysprosium',m:'162.50',cat:'cat-lanth',x:12,y:8, desc:'Digunakan untuk meningkatkan ketahanan panas magnet NdFeB.', shells:[2,8,18,28,8,2]},
+        {n:67,s:'Ho',name:'Holmium',m:'164.93',cat:'cat-lanth',x:13,y:8, desc:'Memiliki momen magnetik tertinggi. Digunakan dalam laser.', shells:[2,8,18,29,8,2]},
+        {n:68,s:'Er',name:'Erbium',m:'167.26',cat:'cat-lanth',x:14,y:8, desc:'Digunakan dalam amplifier serat optik (EDFA) untuk internet.', shells:[2,8,18,30,8,2]},
+        {n:69,s:'Tm',name:'Thulium',m:'168.93',cat:'cat-lanth',x:15,y:8, desc:'Digunakan dalam laser portabel dan perangkat Sinar-X.', shells:[2,8,18,31,8,2]},
+        {n:70,s:'Yb',name:'Ytterbium',m:'173.05',cat:'cat-lanth',x:16,y:8, desc:'Digunakan dalam jam atom ultra-presisi dan laser daya tinggi.', shells:[2,8,18,32,8,2]},
+        {n:71,s:'Lu',name:'Lutetium',m:'174.97',cat:'cat-lanth',x:17,y:8, desc:'Digunakan dalam pemindai PET (LSO kristal) dan katalis.', shells:[2,8,18,32,9,2]},
+        {n:72,s:'Hf',name:'Hafnium',m:'178.49',cat:'cat-transition',x:4,y:6, desc:'Tahan korosi. Digunakan dalam batang kontrol reaktor nuklir.', shells:[2,8,18,32,10,2]},
+        {n:73,s:'Ta',name:'Tantalum',m:'180.95',cat:'cat-transition',x:5,y:6, desc:'Tahan korosi. Digunakan dalam kapasitor (ponsel, elektronik).', shells:[2,8,18,32,11,2]},
+        {n:74,s:'W',name:'Tungsten',m:'183.84',cat:'cat-transition',x:6,y:6, desc:'Titik leleh tertinggi dari semua logam. Filamen bohlam & mata bor.', shells:[2,8,18,32,12,2]},
+        {n:75,s:'Re',name:'Rhenium',m:'186.21',cat:'cat-transition',x:7,y:6, desc:'Digunakan dalam superalloy tahan panas untuk bilah turbin jet.', shells:[2,8,18,32,13,2]},
+        {n:76,s:'Os',name:'Osmium',m:'190.23',cat:'cat-transition',x:8,y:6, desc:'Logam paling padat. Digunakan dalam paduan keras (ujung pena).', shells:[2,8,18,32,14,2]},
+        {n:77,s:'Ir',name:'Iridium',m:'192.22',cat:'cat-transition',x:9,y:6, desc:'Logam paling tahan korosi. Digunakan dalam elektroda dan busi.', shells:[2,8,18,32,15,2]},
+        {n:78,s:'Pt',name:'Platinum',m:'195.08',cat:'cat-transition',x:10,y:6, desc:'Logam mulia. Digunakan dalam katalis konverter dan perhiasan.', shells:[2,8,18,32,17,1]},
+        {n:79,s:'Au',name:'Gold',m:'196.97',cat:'cat-transition',x:11,y:6, desc:'Logam mulia lunak. Digunakan dalam perhiasan dan konektor elektronik.', shells:[2,8,18,32,18,1]},
+        {n:80,s:'Hg',name:'Mercury',m:'200.59',cat:'cat-transition',x:12,y:6, desc:'Satu-satunya logam cair pada suhu kamar. Beracun. Lampu neon.', shells:[2,8,18,32,18,2]},
+        {n:81,s:'Tl',name:'Thallium',m:'204.38',cat:'cat-post',x:13,y:6, desc:'Sangat beracun. Digunakan dalam aplikasi inframerah.', shells:[2,8,18,32,18,3]},
+        {n:82,s:'Pb',name:'Lead',m:'207.2',cat:'cat-post',x:14,y:6, desc:'Padat, lunak. Digunakan dalam baterai asam-timbal dan pelindung radiasi.', shells:[2,8,18,32,18,4]},
+        {n:83,s:'Bi',name:'Bismuth',m:'208.98',cat:'cat-post',x:15,y:6, desc:'Unsur stabil terberat. Pengganti timbal dalam solder. Obat (Pepto-Bismol).', shells:[2,8,18,32,18,5]},
+        {n:84,s:'Po',name:'Polonium',m:'210',cat:'cat-metalloid',x:16,y:6, desc:'Sangat radioaktif. Digunakan sebagai sumber panas satelit.', shells:[2,8,18,32,18,6]},
+        {n:85,s:'At',name:'Astatine',m:'210',cat:'cat-halogen',x:17,y:6, desc:'Sangat langka dan radioaktif. Dipelajari untuk terapi kanker.', shells:[2,8,18,32,18,7]},
+        {n:86,s:'Rn',name:'Radon',m:'222',cat:'cat-noble',x:18,y:6, desc:'Gas mulia radioaktif. Produk peluruhan uranium. Risiko kesehatan.', shells:[2,8,18,32,18,8]},
+        {n:87,s:'Fr',name:'Francium',m:'223',cat:'cat-alkali',x:1,y:7, desc:'Sangat langka & radioaktif. Waktu paruh 22 menit.', shells:[2,8,18,32,18,8,1]},
+        {n:88,s:'Ra',name:'Radium',m:'226',cat:'cat-alkaline',x:2,y:7, desc:'Sangat radioaktif. Dahulu digunakan dalam cat bercahaya.', shells:[2,8,18,32,18,8,2]},
+        {n:89,s:'Ac',name:'Actinium',m:'227',cat:'cat-actin',x:3,y:9, desc:'Actinide pertama, sangat radioaktif. Sumber neutron.', shells:[2,8,18,32,18,9,2]},
+        {n:90,s:'Th',name:'Thorium',m:'232.04',cat:'cat-actin',x:4,y:9, desc:'Radioaktif. Berpotensi sebagai bahan bakar reaktor nuklir.', shells:[2,8,18,32,18,10,2]},
+        {n:91,s:'Pa',name:'Protactinium',m:'231.04',cat:'cat-actin',x:5,y:9, desc:'Sangat radioaktif dan beracun, relatif langka.', shells:[2,8,18,32,20,9,2]},
+        {n:92,s:'U',name:'Uranium',m:'238.03',cat:'cat-actin',x:6,y:9, desc:'Bahan bakar utama reaktor nuklir dan senjata nuklir.', shells:[2,8,18,32,21,9,2]},
+        {n:93,s:'Np',name:'Neptunium',m:'237',cat:'cat-actin',x:7,y:9, desc:'Actinide transuranik pertama. Ditemukan di limbah nuklir.', shells:[2,8,18,32,22,9,2]},
+        {n:94,s:'Pu',name:'Plutonium',m:'244',cat:'cat-actin',x:8,y:9, desc:'Radioaktif & sangat beracun. Bahan bakar reaktor & senjata.', shells:[2,8,18,32,24,8,2]},
+        {n:95,s:'Am',name:'Americium',m:'243',cat:'cat-actin',x:9,y:9, desc:'Digunakan dalam detektor asap (isotop Am-241).', shells:[2,8,18,32,25,8,2]},
+        {n:96,s:'Cm',name:'Curium',m:'247',cat:'cat-actin',x:10,y:9, desc:'Sangat radioaktif, digunakan dalam sumber daya radioisotop.', shells:[2,8,18,32,25,9,2]},
+        {n:97,s:'Bk',name:'Berkelium',m:'247',cat:'cat-actin',x:11,y:9, desc:'Sintetis. Hanya untuk penelitian.', shells:[2,8,18,32,27,8,2]},
+        {n:98,s:'Cf',name:'Californium',m:'251',cat:'cat-actin',x:12,y:9, desc:'Sumber neutron kuat. Digunakan untuk mendeteksi emas.', shells:[2,8,18,32,28,8,2]},
+        {n:99,s:'Es',name:'Einsteinium',m:'252',cat:'cat-actin',x:13,y:9, desc:'Sintetis. Hanya untuk penelitian.', shells:[2,8,18,32,29,8,2]},
+        {n:100,s:'Fm',name:'Fermium',m:'257',cat:'cat-actin',x:14,y:9, desc:'Sintetis. Hanya untuk penelitian.', shells:[2,8,18,32,30,8,2]},
+        {n:101,s:'Md',name:'Mendelevium',m:'258',cat:'cat-actin',x:15,y:9, desc:'Sintetis. Hanya untuk penelitian.', shells:[2,8,18,32,31,8,2]},
+        {n:102,s:'No',name:'Nobelium',m:'259',cat:'cat-actin',x:16,y:9, desc:'Sintetis. Hanya untuk penelitian.', shells:[2,8,18,32,32,8,2]},
+        {n:103,s:'Lr',name:'Lawrencium',m:'266',cat:'cat-actin',x:17,y:9, desc:'Sintetis. Hanya untuk penelitian.', shells:[2,8,18,32,32,8,3]},
+        {n:104,s:'Rf',name:'Rutherfordium',m:'267',cat:'cat-transition',x:4,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,10,2]},
+        {n:105,s:'Db',name:'Dubnium',m:'268',cat:'cat-transition',x:5,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,11,2]},
+        {n:106,s:'Sg',name:'Seaborgium',m:'269',cat:'cat-transition',x:6,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,12,2]},
+        {n:107,s:'Bh',name:'Bohrium',m:'270',cat:'cat-transition',x:7,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,13,2]},
+        {n:108,s:'Hs',name:'Hassium',m:'269',cat:'cat-transition',x:8,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,14,2]},
+        {n:109,s:'Mt',name:'Meitnerium',m:'278',cat:'cat-transition',x:9,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,15,2]},
+        {n:110,s:'Ds',name:'Darmstadtium',m:'281',cat:'cat-transition',x:10,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,17,1]},
+        {n:111,s:'Rg',name:'Roentgenium',m:'282',cat:'cat-transition',x:11,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,1]},
+        {n:112,s:'Cn',name:'Copernicium',m:'285',cat:'cat-transition',x:12,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,2]},
+        {n:113,s:'Nh',name:'Nihonium',m:'286',cat:'cat-post',x:13,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,3]},
+        {n:114,s:'Fl',name:'Flerovium',m:'289',cat:'cat-post',x:14,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,4]},
+        {n:115,s:'Mc',name:'Moscovium',m:'289',cat:'cat-post',x:15,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,5]},
+        {n:116,s:'Lv',name:'Livermorium',m:'293',cat:'cat-post',x:16,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,6]},
+        {n:117,s:'Ts',name:'Tennessine',m:'294',cat:'cat-halogen',x:17,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,7]},
+        {n:118,s:'Og',name:'Oganesson',m:'294',cat:'cat-noble',x:18,y:7, desc:'Unsur super-berat, hanya untuk penelitian.', shells:[2,8,18,32,32,18,8]}
+    ];
+
+    const grid = document.getElementById('grid');
+    const legend = document.getElementById('legend');
+    const search = document.getElementById('search');
+    const filter = document.getElementById('filter');
+    const reset = document.getElementById('reset');
+
+    // --- Elemen Detail Pane ---
+    const detailPane = document.getElementById('detail-pane');
+    const detailSym = document.getElementById('detail-sym');
+    const detailName = document.getElementById('detail-name');
+    const detailN = document.getElementById('detail-n');
+    const detailM = document.getElementById('detail-m');
+    const detailExplanation = document.getElementById('detail-explanation');
+    const elementViewer = document.getElementById('element-viewer'); 
+
+    // --- Variabel Global Three.js ---
+    let scene, camera, renderer, modelGroup, animationFrameId;
+    let isMouseDown = false;
+    let mouseX = 0, mouseY = 0;
+    let orbitRings = []; 
+    let resizeObserver; // Anti-Gepeng
+
+    // --- 1. Fungsi Pembuatan Sel Element ---
+    function createElementCell(e) {
+        const cell = document.createElement('div');
+        cell.className = `cell ${e.cat}`;
+        cell.style.gridColumn = e.x;
+        cell.style.gridRow = e.y;
+        cell.innerHTML = `
+            <div class='num'>${e.n}</div>
+            <div class='sym'>${e.s}</div>
+            <div class='mass'>${e.m}</div>
+            <div class='name'>${e.name}</div>
+        `;
+        cell.addEventListener('click', () => {
+            openDetailPane(e);
+        });
+        cell.tabIndex = 0;
+        cell.setAttribute('role', 'button'); 
+        cell.addEventListener('keypress', (k) => { if (k.key === 'Enter' || k.key === ' ') cell.click(); });
+        return cell;
+    }
+
+    // --- 2. Fungsi Utama Rendering Tabel ---
+    function renderPeriodicTable() {
+        grid.innerHTML = ''; 
+        for (let r = 1; r <= 9; r++) {
+            for (let c = 1; c <= 18; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell empty-cell';
+                cell.style.gridColumn = c;
+                cell.style.gridRow = r;
+                grid.appendChild(cell);
+            }
+        }
+        elements.forEach(e => {
+            const newCell = createElementCell(e);
+            const selector = `.cell.empty-cell[style="grid-column: ${e.x}; grid-row: ${e.y};"]`;
+            const existingEmptyCell = grid.querySelector(selector);
+            if(existingEmptyCell) {
+                grid.replaceChild(newCell, existingEmptyCell);
+            } else {
+                grid.appendChild(newCell);
+            }
+        });
+        
+        const lanthPlaceholder = document.createElement('div');
+        lanthPlaceholder.className = 'cell placeholder-cell';
+        lanthPlaceholder.style.gridColumn = 3;
+        lanthPlaceholder.style.gridRow = 6;
+        lanthPlaceholder.innerHTML = '<div class="placeholder-text">57-71<br>Lanthanide</div>';
+        const lanthTargetCell = grid.querySelector(`.cell.empty-cell[style="grid-column: 3; grid-row: 6;"]`);
+        if(lanthTargetCell) grid.replaceChild(lanthPlaceholder, lanthTargetCell);
+        
+        const actinPlaceholder = document.createElement('div');
+        actinPlaceholder.className = 'cell placeholder-cell';
+        actinPlaceholder.style.gridColumn = 3;
+        actinPlaceholder.style.gridRow = 7;
+        actinPlaceholder.innerHTML = '<div class="placeholder-text">89-103<br>Actinide</div>';
+        const actinTargetCell = grid.querySelector(`.cell.empty-cell[style="grid-column: 3; grid-row: 7;"]`);
+        if(actinTargetCell) grid.replaceChild(actinPlaceholder, actinTargetCell);
+    }
+
+    // --- 3. Fungsi Rendering Legenda ---
+    function renderLegend() {
+        legend.innerHTML = '';
+        Object.keys(categories).forEach(k => {
+            const it = document.createElement('div');
+            it.className = 'it';
+            it.tabIndex = 0; 
+            it.setAttribute('role', 'option'); 
+            it.setAttribute('data-category', k);
+            it.innerHTML = `<div class="sw ${k}"></div><div>${categories[k]}</div>`;
+            
+            it.addEventListener('click', () => {
+                filter.value = k;
+                applyFilter();
+            });
+            it.addEventListener('keypress', (k) => { 
+                if (k.key === 'Enter' || k.key === ' ') {
+                    filter.value = k;
+                    applyFilter();
+                } 
+            });
+            legend.appendChild(it);
+        });
+    }
+
+    // --- 4. Fungsi Filter dan Pencarian ---
+    function applyFilter() {
+        const q = search.value.trim().toLowerCase();
+        const cat = filter.value;
+        
+        document.querySelectorAll('.cell:not(.empty-cell)').forEach(node => {
+            if(node.classList.contains('placeholder-cell')) {
+                const isLanthFilter = cat === 'cat-lanth';
+                const isActinFilter = cat === 'cat-actin';
+                node.style.opacity = (q.length > 0 || isLanthFilter || isActinFilter) ? '0.1' : '1';
+                return; 
+            }
+            const name = node.querySelector('.name')?.textContent.toLowerCase() || '';
+            const sym = node.querySelector('.sym')?.textContent.toLowerCase() || '';
+            const num = node.querySelector('.num')?.textContent || '';
+            
+            const matchTerm = !q || name.includes(q) || sym.includes(q) || num.includes(q);
+            const matchCat = cat === 'all' || node.classList.contains(cat);
+            
+            node.style.opacity = (matchTerm && matchCat) ? '1' : '0.1';
+            node.style.pointerEvents = (matchTerm && matchCat) ? 'auto' : 'none';
+        });
+    }
+
+    // --- 5. Fungsi Detail Pane ---
+    window.closeDetailPane = function() {
+        detailPane.classList.remove('open');
+        stopThreeJS(); 
+    }
+
+    function openDetailPane(e) {
+        detailSym.textContent = e.s;
+        detailName.textContent = `${e.name} (${e.s})`;
+        detailN.textContent = e.n;
+        detailM.textContent = e.m;
+        detailExplanation.innerHTML = `
+            <p><strong>Kategori:</strong> ${categories[e.cat] || e.cat}</p>
+            <h4>Sifat & Kegunaan</h4>
+            <p>${e.desc || 'Deskripsi belum tersedia untuk elemen ini.'}</p>
+        `;
+        
+        initThreeJS(e);
+        
+        detailPane.classList.add('open');
+        detailExplanation.scrollTop = 0; 
+    }
+
+    // --- 6. FUNGSI THREE.JS (PERBAIKAN VISUAL 3D & GEPENG) ---
+    
+    function stopThreeJS() {
+        if (animationFrameId) {
+            cancelAnimationFrame(animationFrameId);
+        }
+        if (resizeObserver) {
+            resizeObserver.disconnect();
+        }
+        if (renderer) {
+            renderer.domElement.removeEventListener('mousedown', onMouseDown);
+            renderer.domElement.removeEventListener('mousemove', onMouseMove);
+            renderer.domElement.removeEventListener('mouseup', onMouseUp);
+            renderer.domElement.removeEventListener('touchstart', onTouchStart);
+            renderer.domElement.removeEventListener('touchmove', onTouchMove);
+            renderer.domElement.removeEventListener('touchend', onMouseUp);
+            renderer.domElement.removeEventListener('wheel', onWheel);
+        }
+        elementViewer.innerHTML = ''; 
+        scene = null;
+        camera = null;
+        renderer = null;
+        modelGroup = null;
+        orbitRings = [];
+    }
+
+    function initThreeJS(element) {
+        stopThreeJS(); 
+        orbitRings = []; 
+
+        const container = elementViewer;
+        // Ukuran awal
+        let w = container.clientWidth;
+        let h = container.clientHeight;
+
+        // 1. Scene
+        scene = new THREE.Scene();
+
+        // 2. Camera (FOV 50 lebih natural, mengurangi distorsi)
+        camera = new THREE.PerspectiveCamera(50, w / h, 0.1, 1000); 
+        camera.position.z = 20; 
+
+        // 3. Renderer
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        // --- SOLUSI MASALAH GEPENG ---
+        // ResizeObserver memantau perubahan ukuran div 'element-viewer'
+        resizeObserver = new ResizeObserver(entries => {
+            for (let entry of entries) {
+                const newW = entry.contentRect.width;
+                const newH = entry.contentRect.height;
+                // Pastikan dimensi valid
+                if (newH > 0 && newW > 0) {
+                    camera.aspect = newW / newH;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(newW, newH);
+                }
+            }
+        });
+        resizeObserver.observe(container);
+        // ------------------------------
+
+        // 4. Pencahayaan (Lebih 3D)
+        const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222222, 0.6);
+        scene.add(hemiLight);
+
+        const pointLight = new THREE.PointLight(0xffffff, 0.8, 100);
+        pointLight.position.set(10, 10, 10);
+        scene.add(pointLight);
+        
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.0);
+        dirLight.position.set(-5, 10, 15);
+        scene.add(dirLight);
+
+        // 5. Model Atom
+        modelGroup = createBohrModel(element);
+        scene.add(modelGroup);
+
+        // 6. Controls
+        renderer.domElement.addEventListener('mousedown', onMouseDown, false);
+        renderer.domElement.addEventListener('mousemove', onMouseMove, false);
+        renderer.domElement.addEventListener('mouseup', onMouseUp, false);
+        renderer.domElement.addEventListener('touchstart', onTouchStart, false);
+        renderer.domElement.addEventListener('touchmove', onTouchMove, false);
+        renderer.domElement.addEventListener('touchend', onMouseUp, false);
+        renderer.domElement.addEventListener('wheel', onWheel, false);
+
+        // 7. Mulai Animasi
+        animate();
+    }
+    
+    function createBohrModel(element) {
+        const group = new THREE.Group();
+        const nucleusRadius = Math.log(element.n + 1) * 0.8; 
+        const nucleusColor = categoryColors[element.cat] || 0xff4136; 
+
+        // INTI
+        const nucleusGeo = new THREE.SphereGeometry(nucleusRadius, 64, 64); 
+        const nucleusMat = new THREE.MeshStandardMaterial({ 
+            color: nucleusColor,
+            metalness: 0.2,
+            roughness: 0.3,
+        });
+        const nucleus = new THREE.Mesh(nucleusGeo, nucleusMat);
+        group.add(nucleus);
+
+        // KULIT ELEKTRON
+        const shellBaseRadius = nucleusRadius + 2.0; 
+        const electronGeo = new THREE.SphereGeometry(0.25, 32, 32); 
+        
+        element.shells.forEach((electronCount, shellIndex) => {
+            const shellRadius = shellBaseRadius + (shellIndex * 1.5); 
+            
+            // Cincin lebih tebal (0.08) agar tidak terlihat seperti garis tipis
+            const ringGeo = new THREE.TorusGeometry(shellRadius, 0.08, 16, 100);
+            
+            const ringColor = new THREE.Color(0x0074D9); 
+            ringColor.offsetHSL(shellIndex * 0.1, 0, 0); 
+            
+            const ringMat = new THREE.MeshStandardMaterial({ 
+                color: ringColor, 
+                metalness: 0.7, 
+                roughness: 0.2, 
+                transparent: true,
+                opacity: 0.6
+            });
+            const ring = new THREE.Mesh(ringGeo, ringMat);
+            
+            // Rotasi acak agar terlihat seperti bola/galaksi 3D, bukan piringan datar
+            ring.rotation.x = Math.random() * Math.PI * 2;
+            ring.rotation.y = Math.random() * Math.PI * 2;
+            
+            ring.rotationSpeed = (Math.random() * 0.005) + 0.002; 
+            ring.rotationAxis = new THREE.Vector3(Math.random(), Math.random(), Math.random()).normalize();
+
+            group.add(ring);
+            orbitRings.push(ring); 
+
+            // ELEKTRON
+            for (let i = 0; i < electronCount; i++) {
+                const electronMat = new THREE.MeshStandardMaterial({ 
+                    color: 0xffffff,       
+                    emissive: 0x00c0ff,    
+                    emissiveIntensity: 0.8,
+                    metalness: 0.5,
+                    roughness: 0.1
+                });
+                const electron = new THREE.Mesh(electronGeo, electronMat);
+                
+                const angle = (i / electronCount) * Math.PI * 2;
+                electron.position.x = shellRadius * Math.cos(angle);
+                electron.position.y = shellRadius * Math.sin(angle);
+                
+                ring.add(electron); 
+            }
+        });
+
+        return group;
+    }
+
+    function animate() {
+        animationFrameId = requestAnimationFrame(animate);
+
+        // Rotasi otomatis jika mouse tidak sedang menekan
+        if (!isMouseDown && modelGroup) {
+            modelGroup.rotation.y += 0.002; 
+            orbitRings.forEach(ring => {
+                // Elektron berputar mengelilingi cincin
+                ring.rotation.z += 0.01;
+            });
+        }
+
+        renderer.render(scene, camera);
+    }
+    
+    // --- Input Helpers ---
+    function getMousePos(evt) {
+        if (evt.touches && evt.touches.length > 0) {
+            return { x: evt.touches[0].clientX, y: evt.touches[0].clientY };
+        }
+        return { x: evt.clientX, y: evt.clientY };
+    }
+
+    function onWheel(evt) {
+        evt.preventDefault(); 
+        const zoomSpeed = 0.02;
+        let zoomAmount = evt.deltaY * zoomSpeed;
+        camera.position.z += zoomAmount;
+        // Batas Zoom
+        camera.position.z = THREE.MathUtils.clamp(camera.position.z, 5, 60);
+    }
+
+    function onMouseDown(evt) {
+        evt.preventDefault();
+        isMouseDown = true;
+        const pos = getMousePos(evt);
+        mouseX = pos.x;
+        mouseY = pos.y;
+    }
+    
+    function onTouchStart(evt) {
+        if (evt.touches.length === 1) { 
+            evt.preventDefault(); 
+            onMouseDown(evt);
+        }
+    }
+
+    function onMouseMove(evt) {
+        if (!isMouseDown || !modelGroup) return;
+        evt.preventDefault();
+        
+        const pos = getMousePos(evt);
+        const deltaX = pos.x - mouseX;
+        const deltaY = pos.y - mouseY;
+
+        modelGroup.rotation.y += deltaX * 0.005; 
+        modelGroup.rotation.x += deltaY * 0.005; 
+
+        mouseX = pos.x;
+        mouseY = pos.y;
+    }
+    
+    function onTouchMove(evt) {
+         if (evt.touches.length === 1) { 
+            evt.preventDefault();
+            onMouseMove(evt);
+         }
+    }
+
+    function onMouseUp(evt) {
+        isMouseDown = false;
+    }
+
+    search.addEventListener('input', applyFilter);
+    filter.addEventListener('change', applyFilter);
+    reset.addEventListener('click', () => {
+        search.value = '';
+        filter.value = 'all';
+        applyFilter();
+        closeDetailPane(); 
+    });
+
+    // Jalankan saat load
+    renderPeriodicTable();
+    renderLegend();
+    applyFilter();
+  </script>
+</body>
+</html>
